@@ -12,7 +12,7 @@ def main() -> None:
     load_dotenv(".env", override=False)
     parser = argparse.ArgumentParser(description="Plan software in demo or AI mode, or open the local workbench.")
     parser.add_argument("task", nargs="?", help="The software-delivery task to plan.")
-    parser.add_argument("--mode", choices=("demo", "openai"), default="demo")
+    parser.add_argument("--mode", choices=("demo", "openai", "ollama"), default="demo")
     parser.add_argument("--serve", action="store_true", help="Start the local browser interface.")
     parser.add_argument("--port", type=int, default=8000, help="Local web port (default: 8000).")
     args = parser.parse_args()

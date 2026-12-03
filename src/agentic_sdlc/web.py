@@ -14,13 +14,14 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .graph import run_workflow
+from .ollama import ollama_available, selected_model
 from .provider import openai_available
 from .validation import Contract, InputError, ProviderError, validate_task
 
 
 class WorkflowRequest(Contract):
     task: str
-    mode: Literal["demo", "openai"] = "demo"
+    mode: Literal["demo", "openai", "ollama"] = "demo"
 
     @field_validator("task")
     @classmethod
@@ -71,7 +72,12 @@ def create_app(executor=run_workflow) -> FastAPI:
 
     @app.get("/api/config")
     def config():
-        return {"demo": True, "openai": openai_available(), "max_task_length": 4000}
+        try:
+            model = selected_model()
+        except ProviderError:
+            model = None
+        return {"demo": True, "openai": openai_available(), "ollama": ollama_available(),
+                "ollama_model": model, "max_task_length": 4000}
 
     @app.get("/health")
     def health():
@@ -92,9 +98,11 @@ def create_app(executor=run_workflow) -> FastAPI:
         try:
             data = WorkflowRequest.model_validate(json.loads(body))
         except (ValueError, ValidationError):
-            return failure("Enter a text task of 1–4,000 characters and choose demo or openai mode.", 422)
+            return failure("Enter a text task of 1–4,000 characters and choose a valid mode.", 422)
         if data.mode == "openai" and not openai_available():
             return failure("AI mode is not configured. Install AI support and set OPENAI_API_KEY in your local .env, then restart.", 503)
+        if data.mode == "ollama" and not ollama_available():
+            return failure("Local AI is unavailable. Start Ollama and download the configured model, then reload.", 503)
         if app.state.running.locked():
             return failure("A workflow is already running. Wait for it to finish.", 429)
         now = time.monotonic()

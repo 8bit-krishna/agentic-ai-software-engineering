@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from agentic_sdlc.web import create_app
+from agentic_sdlc.graph import StateGraph
 
 
 @pytest.fixture
@@ -33,7 +34,7 @@ def test_demo_roundtrip(client):
     data = response.json()
     assert data["task"] == "Build an enquiry API"
     assert data["mode"] == "demo"
-    assert data["engine"] == "langgraph"
+    assert data["engine"] == ("langgraph" if StateGraph is not None else "compatibility")
     assert data["files"] == []
     assert data["test_plan"]
 
@@ -61,6 +62,14 @@ def test_cross_origin_and_rebinding_are_rejected(client):
 def test_missing_ai_config_does_not_fall_back_to_demo(client):
     assert client.get("/api/config").json()["openai"] is False
     response = client.post("/api/workflow", json={"task": "test", "mode": "openai"})
+    assert response.status_code == 503
+    assert "plan" not in response.json()
+
+
+def test_missing_local_model_does_not_fall_back_to_demo(client, monkeypatch):
+    monkeypatch.setattr("agentic_sdlc.web.ollama_available", lambda: False)
+    assert client.get("/api/config").json()["ollama"] is False
+    response = client.post("/api/workflow", json={"task": "test", "mode": "ollama"})
     assert response.status_code == 503
     assert "plan" not in response.json()
 

@@ -12,10 +12,12 @@ document.querySelectorAll('[data-example]').forEach(button => button.addEventLis
   updateCount(); task.focus();
 }));
 document.querySelectorAll('input[name="mode"]').forEach(input => input.addEventListener('change', () => {
-  const ai = input.value === 'openai';
-  $('#ai-consent').hidden = !ai;
+  const openai = input.value === 'openai';
+  $('#ai-consent').hidden = !openai;
   $('#consent').checked = false;
-  $('#mode-note').textContent = ai ? 'AI mode makes up to three API requests. Results are generated for your task.' : 'Demo mode does not generate code or contact an AI service.';
+  $('#mode-note').textContent = openai ? 'OpenAI mode makes up to three billable API requests.'
+    : input.value === 'ollama' ? 'Local AI runs on your computer. Generated code still needs review and testing.'
+    : 'Demo mode does not generate code or contact an AI service.';
 }));
 
 fetch('/api/config').then(response => {
@@ -23,7 +25,11 @@ fetch('/api/config').then(response => {
   return response.json();
 }).then(config => {
   $('#ai-mode').disabled = !config.openai;
-  if (config.openai) $('#setup-note').textContent = 'AI mode is configured. Choose it when you want task-specific output. Your API key stays on this computer’s backend.';
+  $('#local-mode').disabled = !config.ollama;
+  const model = config.ollama_model || 'qwen2.5-coder:3b';
+  $('#setup-note').textContent = config.ollama ? `Local AI is ready with ${model}. No API key is needed.`
+    : `For local AI, start Ollama and pull ${model}. Demo mode is ready now.`;
+  if (config.openai) $('#setup-note').textContent += ' OpenAI API mode is also configured.';
 }).catch(() => { $('#setup-note').textContent = 'Could not read server configuration. Restart the local server or reload this page.'; });
 
 function download(name, content, type) {
@@ -91,9 +97,10 @@ function section(title, items) {
 }
 function render(result) {
   $('#download-zip').disabled = result.files.length === 0;
-  $('#result-mode').textContent = result.mode === 'openai' ? 'AI-GENERATED RESULT' : 'DEMO RESULT · PREDEFINED NOTES';
+  $('#result-mode').textContent = result.mode === 'openai' ? 'OPENAI-GENERATED RESULT'
+    : result.mode === 'ollama' ? 'LOCAL AI RESULT' : 'DEMO RESULT · PREDEFINED NOTES';
   $('#result-task').textContent = result.task;
-  $('#result-disclaimer').textContent = result.mode === 'openai' ? 'Review generated code and run the suggested tests. This app has not executed or verified the scaffold.' : 'This is a workflow demonstration. Notes are predefined; no AI was called and no code was generated.';
+  $('#result-disclaimer').textContent = result.mode !== 'demo' ? 'Review generated code and run the suggested tests. This app has not executed or verified the scaffold.' : 'This is a workflow demonstration. Notes are predefined; no AI was called and no code was generated.';
   const body = $('#result-body'); body.replaceChildren();
   body.append(section('Plan', result.plan), section('Architecture', result.architecture), section('Implementation notes', result.implementation_notes), section('Test plan', result.test_plan));
   result.files.forEach(file => {
@@ -117,7 +124,8 @@ $('#task-form').addEventListener('submit', async event => {
   $('#results').hidden = true; $('#download-zip').disabled = true; lastResult = null;
   $('.workflow-panel').classList.add('busy');
   document.querySelectorAll('.stage-state').forEach(el => { el.textContent = 'Queued'; });
-  $('#status').textContent = mode === 'openai' ? 'Running Planner, Architect and Coder. This can take a couple of minutes.' : 'Running the demo workflow…';
+  $('#status').textContent = mode === 'demo' ? 'Running the demo workflow…'
+    : 'Running Planner, Architect and Coder. Local models can take several minutes.';
   try {
     const response = await fetch('/api/workflow', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task: task.value, mode }) });
     const result = await response.json();
