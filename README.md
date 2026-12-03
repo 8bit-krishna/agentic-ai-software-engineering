@@ -115,14 +115,23 @@ src/agentic_sdlc/
 tests/            Offline tests, including mocked provider requests
 ~~~
 
-The compatibility runner is used only when LangGraph cannot be imported. Results identify the backend with engine=compatibility instead of pretending LangGraph ran. Normal installations use engine=langgraph.
+The compatibility runner is used when LangGraph is absent or when explicitly selected. Results identify the backend with engine=compatibility instead of pretending LangGraph ran. Normal installations use engine=langgraph.
+
+If Windows Application Control blocks LangGraph's `ormsgpack` DLL, start the local workbench in PowerShell with:
+
+~~~powershell
+$env:AGENTIC_SDLC_ENGINE = "compatibility"
+.\.venv\Scripts\python.exe -m agentic_sdlc.runner --serve
+~~~
+
+This runs the same three stages sequentially without loading LangGraph. The engine field in each result shows `compatibility`. Set `$env:AGENTIC_SDLC_ENGINE = "langgraph"` to return to the normal engine. If Application Control also blocks another dependency, use an environment where that dependency is allowed; this setting does not change Windows policy.
 
 ## Troubleshooting
 
 | Problem | What to do |
 | --- | --- |
 | AI mode unavailable | Install the ai extra, set OPENAI_API_KEY in .env, then restart. |
-| LangGraph cannot load a dependency | Repair or reinstall the Python environment. Compatibility mode is used only when LangGraph is absent. |
+| LangGraph cannot load a dependency | Repair the Python environment or explicitly select compatibility mode as shown above. |
 | Authentication or model error | Check the API project's key and model access locally. |
 | Quota or rate-limit error | Check API billing/quota or wait before manually retrying. |
 | Incomplete output | Ask for a smaller scaffold. |
