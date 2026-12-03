@@ -16,7 +16,7 @@ class Element {
   click() { return this.listeners.click?.({preventDefault(){}}); }
 }
 
-function setup(result, ok = true) {
+function setup(result, ok = true, config = {openai:false, ollama:false}) {
   const nodes = new Map();
   const get = selector => {
     if (!nodes.has(selector)) nodes.set(selector, new Element());
@@ -33,7 +33,7 @@ function setup(result, ok = true) {
   };
   const context = vm.createContext({document, Blob, TextEncoder, TypeError, setTimeout(){}, matchMedia:()=>({matches:true}),
     URL: {createObjectURL(blob){blobs.push(blob); return 'blob:test';}, revokeObjectURL(){}},
-    fetch: async (url, options) => url === '/api/config' ? {ok:true,json:async()=>({openai:false})}
+    fetch: async (url, options) => url === '/api/config' ? {ok:true,json:async()=>config}
       : {ok,json:async()=>result},
   });
   vm.runInContext(source, context);
@@ -95,6 +95,24 @@ test('scaffold ZIP preserves nested UTF-8 paths and file content', async () => {
   assert.equal(view.getUint32(offset, true), 0x06054b50);
   assert.equal(view.getUint16(offset + 10, true), files.length);
   assert.equal(view.getUint32(offset + 16, true), centralOffset);
+});
+
+test('local AI results are labelled generated without OpenAI consent', async () => {
+  const ui = setup({...result, mode:'ollama', files:[{path:'README.md',content:'Run locally'}]});
+  ui.get('#task').value = result.task;
+  ui.get('input[name="mode"]:checked').value = 'ollama';
+  await ui.get('#task-form').listeners.submit({preventDefault(){}});
+  assert.equal(ui.get('#result-mode').textContent, 'LOCAL AI RESULT');
+  assert.equal(ui.get('#results').hidden, false);
+  assert.equal(ui.get('#download-zip').disabled, false);
+});
+
+test('downloaded local model enables the Local AI choice', async () => {
+  const ui = setup(result, true, {openai:false, ollama:true, ollama_model:'qwen2.5-coder:3b'});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ui.get('#local-mode').disabled, false);
+  assert.equal(ui.get('#ai-mode').disabled, true);
+  assert.match(ui.get('#setup-note').textContent, /Local AI is ready/);
 });
 
 test('untrusted model text stays text and generated files can be downloaded', async () => {

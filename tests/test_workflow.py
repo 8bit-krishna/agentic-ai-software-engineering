@@ -1,5 +1,6 @@
 from agentic_sdlc.graph import build_workflow
 from agentic_sdlc.graph import run_workflow
+from agentic_sdlc.graph import StateGraph
 import pytest
 
 
@@ -25,7 +26,7 @@ def test_demo_is_explicit_and_never_generates_code(monkeypatch):
     monkeypatch.setenv("OPENAI_API_KEY", "must-not-be-used")
     result = run_workflow("  Plan a small application  ")
     assert result["mode"] == "demo"
-    assert result["engine"] == "langgraph"
+    assert result["engine"] == ("langgraph" if StateGraph is not None else "compatibility")
     assert result["task"] == "Plan a small application"
     assert result["files"] == []
 

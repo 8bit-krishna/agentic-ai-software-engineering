@@ -1,4 +1,4 @@
-"""Planner → Architect → Coder in explicit demo or OpenAI mode."""
+"""Planner → Architect → Coder in demo, OpenAI or local mode."""
 
 from collections.abc import Mapping
 from typing import Protocol
@@ -19,13 +19,16 @@ class StageProvider(Protocol):
 
 
 def build_workflow(mode: str = "demo", provider: StageProvider | None = None):
-    if mode not in ("demo", "openai"):
-        raise InputError("Choose demo or openai mode.")
+    if mode not in ("demo", "openai", "ollama"):
+        raise InputError("Choose demo, openai or ollama mode.")
     if mode == "openai" and provider is None:
         from .provider import OpenAIProvider
         provider = OpenAIProvider.from_environment()
+    if mode == "ollama" and provider is None:
+        from .ollama import OllamaProvider
+        provider = OllamaProvider.from_environment()
     if mode == "demo" and provider is not None:
-        raise InputError("A model provider requires openai mode.")
+        raise InputError("A model provider requires openai or ollama mode.")
     stages = (planner, architect, coder) if mode == "demo" else (
         provider.plan, provider.design, provider.implement,
     )
