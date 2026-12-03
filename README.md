@@ -122,6 +122,7 @@ The compatibility runner is used only when LangGraph cannot be imported. Results
 | Problem | What to do |
 | --- | --- |
 | AI mode unavailable | Install the ai extra, set OPENAI_API_KEY in .env, then restart. |
+| LangGraph cannot load a dependency | Repair or reinstall the Python environment. Compatibility mode is used only when LangGraph is absent. |
 | Authentication or model error | Check the API project's key and model access locally. |
 | Quota or rate-limit error | Check API billing/quota or wait before manually retrying. |
 | Incomplete output | Ask for a smaller scaffold. |
