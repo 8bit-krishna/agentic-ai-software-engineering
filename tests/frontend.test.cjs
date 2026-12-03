@@ -31,7 +31,7 @@ function setup(result, ok = true) {
     createElement: () => new Element(),
     body: new Element(),
   };
-  const context = vm.createContext({document, Blob, TypeError, setTimeout(){}, matchMedia:()=>({matches:true}),
+  const context = vm.createContext({document, Blob, TextEncoder, TypeError, setTimeout(){}, matchMedia:()=>({matches:true}),
     URL: {createObjectURL(blob){blobs.push(blob); return 'blob:test';}, revokeObjectURL(){}},
     fetch: async (url, options) => url === '/api/config' ? {ok:true,json:async()=>({openai:false})}
       : {ok,json:async()=>result},
@@ -52,11 +52,49 @@ test('demo runs and JSON/Markdown exports contain the result', async () => {
   await ui.get('#task-form').listeners.submit({preventDefault(){}});
   assert.equal(ui.get('#results').hidden, false);
   assert.equal(ui.get('#result-mode').textContent, 'DEMO RESULT · PREDEFINED NOTES');
+  assert.equal(ui.get('#download-zip').disabled, true);
   assert.equal(ui.get('#result-body').children.length, 4);
   ui.get('#download-json').click();
   assert.deepEqual(JSON.parse(await ui.blobs[0].text()), result);
   ui.get('#download-md').click();
   assert.match(await ui.blobs[1].text(), /Define requirements/);
+});
+
+test('scaffold ZIP preserves nested UTF-8 paths and file content', async () => {
+  const files = [
+    {path:'src/app.py', content:'print("hello")\n'},
+    {path:'docs/தமிழ்.md', content:'# Hello 🌍\n'},
+  ];
+  const ui = setup({...result, mode:'openai', files});
+  ui.get('#task').value = result.task;
+  ui.get('input[name="mode"]:checked').value = 'openai';
+  ui.get('#consent').checked = true;
+  await ui.get('#task-form').listeners.submit({preventDefault(){}});
+  assert.equal(ui.get('#download-zip').disabled, false);
+  ui.get('#download-zip').click();
+  const bytes = new Uint8Array(await ui.blobs[0].arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const decode = new TextDecoder();
+  let offset = 0;
+  for (const file of files) {
+    assert.equal(view.getUint32(offset, true), 0x04034b50);
+    assert.equal(view.getUint16(offset + 6, true), 0x0800);
+    const nameLength = view.getUint16(offset + 26, true);
+    const size = view.getUint32(offset + 18, true);
+    assert.equal(decode.decode(bytes.subarray(offset + 30, offset + 30 + nameLength)), file.path);
+    assert.equal(decode.decode(bytes.subarray(offset + 30 + nameLength, offset + 30 + nameLength + size)), file.content);
+    offset += 30 + nameLength + size;
+  }
+  const centralOffset = offset;
+  for (const file of files) {
+    assert.equal(view.getUint32(offset, true), 0x02014b50);
+    const nameLength = view.getUint16(offset + 28, true);
+    assert.equal(decode.decode(bytes.subarray(offset + 46, offset + 46 + nameLength)), file.path);
+    offset += 46 + nameLength;
+  }
+  assert.equal(view.getUint32(offset, true), 0x06054b50);
+  assert.equal(view.getUint16(offset + 10, true), files.length);
+  assert.equal(view.getUint32(offset + 16, true), centralOffset);
 });
 
 test('untrusted model text stays text and generated files can be downloaded', async () => {
