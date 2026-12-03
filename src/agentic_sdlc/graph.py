@@ -3,10 +3,9 @@
 from collections.abc import Mapping
 from typing import Protocol
 
-try:
-    from langgraph.graph import END, START, StateGraph
-except ImportError:
-    END = START = StateGraph = None
+from .backend import load_langgraph
+
+END, START, StateGraph = load_langgraph()
 
 from .agents import architect, coder, planner
 from .state import DeliveryState
