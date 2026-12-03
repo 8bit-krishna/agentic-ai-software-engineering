@@ -33,6 +33,55 @@ function download(name, content, type) {
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+function scaffoldZip(files) {
+  // ZIP32 with stored entries keeps folder paths without an external library.
+  const encoder = new TextEncoder();
+  const chunks = [], directory = [];
+  let offset = 0;
+  function crc32(bytes) {
+    let crc = 0xffffffff;
+    for (const byte of bytes) {
+      crc ^= byte;
+      for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+    }
+    return (crc ^ 0xffffffff) >>> 0;
+  }
+  for (const file of files) {
+    const name = encoder.encode(file.path), data = encoder.encode(file.content);
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + name.length), localView = new DataView(local.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x0800, true); // UTF-8 names
+    localView.setUint32(14, crc, true);
+    localView.setUint32(18, data.length, true);
+    localView.setUint32(22, data.length, true);
+    localView.setUint16(26, name.length, true);
+    local.set(name, 30);
+    chunks.push(local, data);
+    const central = new Uint8Array(46 + name.length), centralView = new DataView(central.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x0800, true);
+    centralView.setUint32(16, crc, true);
+    centralView.setUint32(20, data.length, true);
+    centralView.setUint32(24, data.length, true);
+    centralView.setUint16(28, name.length, true);
+    centralView.setUint32(42, offset, true);
+    central.set(name, 46);
+    directory.push(central);
+    offset += local.length + data.length;
+  }
+  const directorySize = directory.reduce((sum, entry) => sum + entry.length, 0);
+  const end = new Uint8Array(22), endView = new DataView(end.buffer);
+  endView.setUint32(0, 0x06054b50, true);
+  endView.setUint16(8, files.length, true);
+  endView.setUint16(10, files.length, true);
+  endView.setUint32(12, directorySize, true);
+  endView.setUint32(16, offset, true);
+  return new Blob([...chunks, ...directory, end], { type: 'application/zip' });
+}
 function section(title, items) {
   const box = document.createElement('section'); box.className = 'result-section';
   const heading = document.createElement('h3'); heading.textContent = title;
@@ -41,6 +90,7 @@ function section(title, items) {
   box.append(heading, list); return box;
 }
 function render(result) {
+  $('#download-zip').disabled = result.files.length === 0;
   $('#result-mode').textContent = result.mode === 'openai' ? 'AI-GENERATED RESULT' : 'DEMO RESULT · PREDEFINED NOTES';
   $('#result-task').textContent = result.task;
   $('#result-disclaimer').textContent = result.mode === 'openai' ? 'Review generated code and run the suggested tests. This app has not executed or verified the scaffold.' : 'This is a workflow demonstration. Notes are predefined; no AI was called and no code was generated.';
@@ -64,7 +114,7 @@ $('#task-form').addEventListener('submit', async event => {
   if (!task.value.trim()) { error.textContent = 'Please describe what you want to build.'; error.hidden = false; return; }
   if (mode === 'openai' && !$('#consent').checked) { error.textContent = 'Confirm the AI usage notice before running AI mode.'; error.hidden = false; return; }
   busy = true; $('#run').disabled = true; $('#run').textContent = 'Working…';
-  $('#results').hidden = true; lastResult = null;
+  $('#results').hidden = true; $('#download-zip').disabled = true; lastResult = null;
   $('.workflow-panel').classList.add('busy');
   document.querySelectorAll('.stage-state').forEach(el => { el.textContent = 'Queued'; });
   $('#status').textContent = mode === 'openai' ? 'Running Planner, Architect and Coder. This can take a couple of minutes.' : 'Running the demo workflow…';
@@ -86,6 +136,9 @@ $('#task-form').addEventListener('submit', async event => {
   }
 });
 $('#download-json').addEventListener('click', () => { if (lastResult) download('workflow-result.json', JSON.stringify(lastResult, null, 2), 'application/json'); });
+$('#download-zip').addEventListener('click', () => {
+  if (lastResult?.files.length) download('generated-scaffold.zip', scaffoldZip(lastResult.files), 'application/zip');
+});
 $('#download-md').addEventListener('click', () => {
   if (!lastResult) return;
   const r = lastResult;

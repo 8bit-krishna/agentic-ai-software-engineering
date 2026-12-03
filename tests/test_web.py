@@ -82,6 +82,13 @@ def test_config_does_not_return_the_key(monkeypatch):
         assert "do-not-expose-me" not in response.text
 
 
+def test_example_key_does_not_enable_ai(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "replace-with-your-key")
+    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
+        assert client.get("/api/config").json()["openai"] is False
+        assert client.post("/api/workflow", json={"task": "test", "mode": "openai"}).status_code == 503
+
+
 def test_rate_limit(client):
     for _ in range(6):
         assert client.post("/api/workflow", json={"task": "test"}).status_code == 200

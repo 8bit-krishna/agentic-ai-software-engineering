@@ -59,7 +59,7 @@ Official references:
 3. Run the workflow. One workflow runs at a time.
 4. Read the plan, architecture, implementation notes and test plan.
 5. In AI mode, inspect each generated file as text.
-6. Download JSON, Markdown or individual files. Individual download names replace slashes with underscores; restore the displayed directory paths yourself when building the scaffold.
+6. Download JSON or Markdown for the full result. In AI mode, download the scaffold ZIP to keep generated directory paths, or download individual files (their names replace slashes with underscores).
 
 Results remain in the current tab's memory and disappear on refresh. There is no server-side result storage. Model text is rendered with textContent, not executed as HTML.
 

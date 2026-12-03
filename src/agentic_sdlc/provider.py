@@ -17,7 +17,8 @@ Use placeholders for secrets. A human will review the generated files."""
 
 
 def openai_available() -> bool:
-    if not os.environ.get("OPENAI_API_KEY", "").strip():
+    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if not key or key.startswith("replace-"):
         return False
     try:
         import openai  # noqa: F401
